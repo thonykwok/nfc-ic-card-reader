@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>IC 卡讀卡器 (Web NFC)</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 480px;
+      margin: 0 auto;
+    }
+    h1 {
+      font-size: 1.5rem;
+      text-align: center;
+      margin-bottom: 8px;
+    }
+    .subtitle {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 24px;
+    }
+    .card {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+      margin-bottom: 16px;
+    }
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      margin-bottom: 20px;
+    }
+    .status.idle { background: #f1f5f9; color: var(--muted); }
+    .status.ready { background: #dbeafe; color: #1e40af; }
+    .status.scanning { background: #fef3c7; color: #92400e; }
+    .status.success { background: #dcfce7; color: #166534; }
+    .status.error { background: #fee2e2; color: #991b1b; }
+    .dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+    .scanning .dot {
+      animation: pulse 1.2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+    button {
+      width: 100%;
+      padding: 16px;
+      font-size: 1.1rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    button:active { transform: scale(0.98); }
+    #startBtn {
+      background: var(--primary);
+      color: white;
+    }
+    #startBtn:hover { background: var(--primary-dark); }
+    #startBtn:disabled {
+      background: #94a3b8;
+      cursor: not-allowed;
+    }
+    #stopBtn {
+      background: #e2e8f0;
+      color: var(--text);
+      margin-top: 10px;
+      display: none;
+    }
+    .result {
+      display: none;
+      margin-top: 20px;
+    }
+    .result.show { display: block; }
+    .label {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .uid {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 1.4rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+      word-break: break-all;
+      background: #f1f5f9;
+      padding: 14px 16px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      user-select: all;
+    }
+    .meta {
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .tips {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 20px;
+    }
+    .tips li { margin-bottom: 6px; margin-left: 18px; }
+    .unsupported {
+      display: none;
+      text-align: center;
+      padding: 30px 20px;
+    }
+    .unsupported h2 { color: var(--danger); margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>IC 卡讀卡器</h1>
+    <p class="subtitle">用 Android 手機 Chrome 直接讀取卡號 (UID)</p>
+
+    <div id="main" class="card">
+      <div id="status" class="status idle">
+        <span class="dot"></span>
+        <span id="statusText">準備就緒，請按下方按鈕開始掃描</span>
+      </div>
+
+      <button id="startBtn">開始掃描 IC 卡</button>
+      <button id="stopBtn">停止掃描</button>
+
+      <div id="result" class="result">
+        <div class="label">卡號 (UID / Serial Number)</div>
+        <div id="uid" class="uid">—</div>
+        <div class="meta">
+          <div>讀取時間：<span id="time">—</span></div>
+          <div id="recordsInfo" style="margin-top:6px;"></div>
+        </div>
+      </div>
+
+      <ul class="tips">
+        <li>請用 <strong>Android + Chrome</strong> 開啟本頁</li>
+        <li>確保手機 NFC 已開啟</li>
+        <li>按「開始掃描」後，把 IC 卡貼近手機背面</li>
+        <li>多數門禁卡的「卡號」就是這個 UID</li>
+      </ul>
+    </div>
+
+    <div id="unsupported" class="unsupported card">
+      <h2>不支援</h2>
+      <p>你的裝置或瀏覽器不支援 Web NFC。<br>
+      請使用 <strong>Android 手機的 Chrome 瀏覽器</strong> 開啟本頁。</p>
+      <p style="margin-top:16px;font-size:0.9rem;color:#64748b;">
+        iPhone / Safari / 電腦瀏覽器目前無法使用此功能。
+      </p>
+    </div>
+  </div>
+
+  <script>
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const statusEl = document.getElementById('status');
+    const statusText = document.getElementById('statusText');
+    const resultEl = document.getElementById('result');
+    const uidEl = document.getElementById('uid');
+    const timeEl = document.getElementById('time');
+    const recordsInfo = document.getElementById('recordsInfo');
+    const mainEl = document.getElementById('main');
+    const unsupportedEl = document.getElementById('unsupported');
+
+    let reader = null;
+    let abortController = null;
+
+    function setStatus(type, text) {
+      statusEl.className = 'status ' + type;
+      statusText.textContent = text;
+    }
+
+    // 檢查是否支援 Web NFC
+    if (!('NDEFReader' in window)) {
+      mainEl.style.display = 'none';
+      unsupportedEl.style.display = 'block';
+    }
+
+    startBtn.addEventListener('click', async () => {
+      try {
+        setStatus('ready', '正在請求 NFC 權限…');
+        reader = new NDEFReader();
+        abortController = new AbortController();
+
+        await reader.scan({ signal: abortController.signal });
+
+        setStatus('scanning', '掃描中…請把 IC 卡貼近手機背面');
+        startBtn.disabled = true;
+        stopBtn.style.display = 'block';
+
+        reader.onreading = (event) => {
+          const uid = event.serialNumber || '(無法取得 UID)';
+          uidEl.textContent = uid;
+          timeEl.textContent = new Date().toLocaleString('zh-HK');
+
+          // 顯示有沒有 NDEF 資料
+          if (event.message && event.message.records && event.message.records.length > 0) {
+            recordsInfo.textContent = `另外偵測到 ${event.message.records.length} 筆 NDEF 資料`;
+          } else {
+            recordsInfo.textContent = '（此卡沒有 NDEF 資料，只有 UID）';
+          }
+
+          resultEl.classList.add('show');
+          setStatus('success', '讀取成功！');
+        };
+
+        reader.onreadingerror = () => {
+          setStatus('error', '讀取失敗，請再試一次或換張卡');
+        };
+
+      } catch (err) {
+        console.error(err);
+        let msg = '發生錯誤：' + (err.message || err.name);
+        if (err.name === 'NotAllowedError') {
+          msg = '你拒絕了 NFC 權限，請重新整理頁面再試';
+        } else if (err.name === 'NotSupportedError') {
+          msg = '此裝置不支援 NFC 或 NFC 未開啟';
+        }
+        setStatus('error', msg);
+        startBtn.disabled = false;
+        stopBtn.style.display = 'none';
+      }
+    });
+
+    stopBtn.addEventListener('click', () => {
+      if (abortController) {
+        abortController.abort();
+      }
+      setStatus('idle', '已停止掃描');
+      startBtn.disabled = false;
+      stopBtn.style.display = 'none';
+    });
+  </script>
+</body>
+</html>
